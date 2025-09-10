@@ -1,0 +1,78 @@
+from flask import Flask, request, jsonify, render_template
+import sqlite3
+
+app = Flask(__name__)
+
+# Initialize database
+def init_db():
+    with sqlite3.connect('puttputt.db') as conn:
+        c = conn.cursor()
+        c.execute('''CREATE TABLE IF NOT EXISTS courses (
+                        id INTEGER PRIMARY KEY,
+                        name TEXT)''')
+        c.execute('''CREATE TABLE IF NOT EXISTS holes (
+                        id INTEGER PRIMARY KEY,
+                        course_id INTEGER,
+                        hole_number INTEGER,
+                        par INTEGER,
+                        FOREIGN KEY(course_id) REFERENCES courses(id))''')
+        c.execute('''CREATE TABLE IF NOT EXISTS scores (
+                        id INTEGER PRIMARY KEY,
+                        course_id INTEGER,
+                        hole_id INTEGER,
+                        player_name TEXT,
+                        strokes INTEGER,
+                        FOREIGN KEY(course_id) REFERENCES courses(id),
+                        FOREIGN KEY(hole_id) REFERENCES holes(id))''')
+        conn.commit()
+
+@app.route('/add_course', methods=['POST'])
+def add_course():
+    name = request.json['name']
+    with sqlite3.connect('puttputt.db') as conn:
+        c = conn.cursor()
+        c.execute("INSERT INTO courses (name) VALUES (?)", (name,))
+        conn.commit()
+        return jsonify({'status': 'Course added'})
+
+@app.route('/add_hole', methods=['POST'])
+def add_hole():
+    course_id = request.json['course_id']
+    hole_number = request.json['hole_number']
+    par = request.json['par']
+    with sqlite3.connect('puttputt.db') as conn:
+        c = conn.cursor()
+        c.execute("INSERT INTO holes (course_id, hole_number, par) VALUES (?, ?, ?)",
+                  (course_id, hole_number, par))
+        conn.commit()
+        return jsonify({'status': 'Hole added'})
+
+@app.route('/add_score', methods=['POST'])
+def add_score():
+    course_id = request.json['course_id']
+    hole_id = request.json['hole_id']
+    player_name = request.json['player_name']
+    strokes = request.json['strokes']
+    with sqlite3.connect('puttputt.db') as conn:
+        c = conn.cursor()
+        c.execute('''INSERT INTO scores (course_id, hole_id, player_name, strokes)
+                     VALUES (?, ?, ?, ?)''',
+                  (course_id, hole_id, player_name, strokes))
+        conn.commit()
+        return jsonify({'status': 'Score added'})
+
+@app.route('/course/<int:course_id>')
+def view_course(course_id):
+    with sqlite3.connect('puttputt.db') as conn:
+        c = conn.cursor()
+        c.execute("SELECT name FROM courses WHERE id=?", (course_id,))
+        course = c.fetchone()
+        c.execute("SELECT * FROM holes WHERE course_id=?", (course_id,))
+        holes = c.fetchall()
+        c.execute("SELECT * FROM scores WHERE course_id=?", (course_id,))
+        scores = c.fetchall()
+        return jsonify({'course': course, 'holes': holes, 'scores': scores})
+
+if __name__ == '__main__':
+    init_db()
+    app.run(debug=True)
